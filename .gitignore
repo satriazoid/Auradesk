@@ -1,0 +1,21 @@
+# Build artifacts
+*.exe
+*.obj
+*.pdb
+*.manifest
+*.exp
+*.ilk
+
+# IDE files
+.vscode/
+*.code-workspace
+.idea/
+
+# Documentation (not in repo)
+docs/
+
+# Claude Code session state
+.claude/
+
+# JSON data at runtime
+auradesk_data.json

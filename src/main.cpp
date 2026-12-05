@@ -1,0 +1,181 @@
+#include "core/DesktopEmbedder.hpp"
+#include "core/DX11Renderer.hpp"
+
+#include <windows.h>
+#include <cstdint>
+#include <chrono>
+
+namespace {
+constexpr wchar_t kClassName[] = L"AuraDeskWindow";
+constexpr wchar_t kWindowTitle[] = L"AuraDesk";
+constexpr DWORD kLoopTimeoutMs = 1000; // 1s for clock updates
+
+auradesk::DX11Renderer g_renderer;
+bool g_attached = false;
+bool g_fullscreenPaused = false;
+bool g_rendering = true;
+
+using Clock = std::chrono::steady_clock;
+Clock::time_point g_lastRender{};
+LARGE_INTEGER g_freq{};
+LARGE_INTEGER g_lastCounter{};
+float g_cpuPercent = 0.0f;
+ULONGLONG g_lastIdle = 0;
+ULONGLONG g_lastKernel = 0;
+ULONGLONG g_lastUser = 0;
+} // namespace
+
+static bool IsFullscreenWindow(HWND hwnd) {
+    RECT winRect{};
+    if (!GetWindowRect(hwnd, &winRect)) return false;
+
+    const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{ .cbSize = sizeof(mi) };
+    if (!GetMonitorInfoW(monitor, &mi)) return false;
+
+    const RECT& monitorRect = mi.rcMonitor;
+    return winRect.left == monitorRect.left &&
+           winRect.top == monitorRect.top &&
+           winRect.right == monitorRect.right &&
+           winRect.bottom == monitorRect.bottom;
+}
+
+static void MeasureCpu() {
+    FILETIME idle, kernel, user;
+    if (!GetSystemTimes(&idle, &kernel, &user)) return;
+
+    ULONGLONG idleMs = (static_cast<ULONGLONG>(idle.dwHighDateTime) << 32) | idle.dwLowDateTime;
+    ULONGLONG kernelMs = (static_cast<ULONGLONG>(kernel.dwHighDateTime) << 32) | kernel.dwLowDateTime;
+    ULONGLONG userMs = (static_cast<ULONGLONG>(user.dwHighDateTime) << 32) | user.dwLowDateTime;
+
+    if (g_lastIdle == 0) {
+        g_lastIdle = idleMs;
+        g_lastCounter.QuadPart = 0;
+        QueryPerformanceCounter(&g_lastCounter);
+        return;
+    }
+
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    const double elapsedSec =
+        double(now.QuadPart - g_lastCounter.QuadPart) / double(g_freq.QuadPart);
+
+    if (elapsedSec < 0.05) return;
+
+    const ULONGLONG idleDelta = idleMs - g_lastIdle;
+    const ULONGLONG totalDelta = (kernelMs + userMs) - (g_lastKernel + g_lastUser);
+    const ULONGLONG busyDelta = totalDelta - idleDelta;
+
+    if (totalDelta > 0) {
+        g_cpuPercent = 100.0f * (float(busyDelta) / float(totalDelta));
+    }
+
+    g_lastIdle = idleMs;
+    g_lastCounter = now;
+    g_lastKernel = kernelMs;
+    g_lastUser = userMs;
+}
+
+static void RenderFrame() {
+    const auto now = Clock::now();
+    if (std::chrono::duration_cast<std::chrono::milliseconds>(now - g_lastRender).count() < 16) {
+        return; // cap ~60 FPS interaction
+    }
+    g_lastRender = now;
+    g_renderer.BeginFrame();
+    // Placeholder clear color: warm cream background
+    g_renderer.EndFrame();
+}
+
+static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    case WM_SIZE:
+        if (g_attached && wParam != SIZE_MINIMIZED) {
+            g_renderer.Resize(LOWORD(lParam), HIWORD(lParam));
+            g_rendering = true;
+        }
+        return 0;
+    case WM_DISPLAYCHANGE:
+        g_rendering = true;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+static bool RegisterWindowClass() {
+    WNDCLASSEXW wc{
+        .cbSize = sizeof(wc),
+        .style = CS_HREDRAW | CS_VREDRAW,
+        .lpfnWndProc = WndProc,
+        .hInstance = GetModuleHandleW(nullptr),
+        .hCursor = LoadCursorW(nullptr, IDC_ARROW),
+        .hbrBackground = nullptr,
+        .lpszClassName = kClassName,
+    };
+    return RegisterClassExW(&wc) != 0;
+}
+
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
+    QueryPerformanceFrequency(&g_freq);
+    LARGE_INTEGER initCounter;
+    QueryPerformanceCounter(&initCounter);
+    g_lastCounter = initCounter;
+
+    if (!RegisterWindowClass()) return 1;
+
+    const HWND hwnd = CreateWindowExW(
+        0, kClassName, kWindowTitle,
+        WS_POPUP,
+        0, 0, 1920, 1080,
+        nullptr, nullptr, hInstance, nullptr);
+    if (!hwnd) return 1;
+
+    if (!g_renderer.Initialize(hwnd, 1920, 1080)) return 1;
+
+    auradesk::DesktopEmbedder embedder;
+    g_attached = embedder.AttachToDesktopWorkerW(hwnd);
+
+    MSG msg;
+    bool running = true;
+
+    while (running) {
+        // Fullscreen detection: pause rendering when another app is fullscreen
+        const HWND foreground = GetForegroundWindow();
+        const bool fullscreen = foreground && foreground != hwnd && IsFullscreenWindow(foreground);
+
+        if (fullscreen != g_fullscreenPaused) {
+            g_fullscreenPaused = fullscreen;
+            if (fullscreen) g_rendering = false;
+            else g_rendering = true;
+        }
+
+        // Pump messages, 1s timeout for clock ticks
+        const DWORD waitResult = MsgWaitForMultipleObjectsEx(
+            0, nullptr, kLoopTimeoutMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+
+        if (waitResult == WAIT_OBJECT_0) {
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                if (msg.message == WM_QUIT) {
+                    running = false;
+                    break;
+                }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+
+        if (!running) break;
+
+        MeasureCpu();
+
+        if (g_rendering && !g_fullscreenPaused) {
+            RenderFrame();
+        }
+    }
+
+    g_renderer.Shutdown();
+    return 0;
+}
