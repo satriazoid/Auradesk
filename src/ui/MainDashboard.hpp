@@ -1,5 +1,6 @@
 #pragma once
 #include "Theme.hpp"
+#include <imgui.h>
 
 namespace auradesk {
 
@@ -33,11 +34,17 @@ inline void MainDashboard::Draw(const Theme& theme, int width, int height) {
 }
 
 inline void MainDashboard::DrawCard(const Theme& theme, int x, int y, int w, int h, const char* title) {
-    // Draw rounded card background using theme
-    // ImGui::GetWindowDrawList()->AddRectFilled(...)
-    // ImGui::PushStyleColor(ImGuiCol_Text, theme.Text());
-    // ImGui::Text("%s", title);
-    // ImGui::PopStyleColor();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 p0(static_cast<float>(x), static_cast<float>(y));
+    const ImVec2 p1(static_cast<float>(x + w), static_cast<float>(y + h));
+
+    dl->AddRectFilled(p0, p1, ImGui::ColorConvertFloat4ToU32(ImVec4(theme.Card()[0], theme.Card()[1], theme.Card()[2], theme.Card()[3])), theme.Rounding());
+    dl->AddRect(p0, p1, ImGui::ColorConvertFloat4ToU32(ImVec4(theme.Border()[0], theme.Border()[1], theme.Border()[2], theme.Border()[3])), theme.Rounding());
+
+    const float pad = 8.0f;
+    dl->AddText(ImVec2(p0.x + pad, p0.y + pad),
+                ImGui::ColorConvertFloat4ToU32(ImVec4(theme.Text()[0], theme.Text()[1], theme.Text()[2], theme.Text()[3])),
+                title);
 }
 
 inline void MainDashboard::DrawRow1(const Theme& theme, int x, int y, int w, int h) {

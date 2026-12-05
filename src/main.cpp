@@ -1,5 +1,12 @@
 #include "core/DesktopEmbedder.hpp"
 #include "core/DX11Renderer.hpp"
+#include "core/InputHook.hpp"
+#include "ui/MainDashboard.hpp"
+#include "ui/Theme.hpp"
+
+#include <imgui.h>
+#include <imgui_impl_dx11.h>
+#include <imgui_impl_win32.h>
 
 #include <windows.h>
 #include <cstdint>
@@ -11,9 +18,13 @@ constexpr wchar_t kWindowTitle[] = L"AuraDesk";
 constexpr DWORD kLoopTimeoutMs = 1000; // 1s for clock updates
 
 auradesk::DX11Renderer g_renderer;
+auradesk::InputHook g_inputHook;
+auradesk::Theme g_theme;
+auradesk::MainDashboard g_dashboard;
 bool g_attached = false;
 bool g_fullscreenPaused = false;
 bool g_rendering = true;
+bool g_imguiInit = false;
 
 using Clock = std::chrono::steady_clock;
 Clock::time_point g_lastRender{};
@@ -24,6 +35,8 @@ ULONGLONG g_lastIdle = 0;
 ULONGLONG g_lastKernel = 0;
 ULONGLONG g_lastUser = 0;
 } // namespace
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 static bool IsFullscreenWindow(HWND hwnd) {
     RECT winRect{};
@@ -83,11 +96,33 @@ static void RenderFrame() {
     }
     g_lastRender = now;
     g_renderer.BeginFrame();
-    // Placeholder clear color: warm cream background
+
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+    ImGui::Begin("AuraDesk", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                 ImGuiWindowFlags_NoBringToFrontOnFocus);
+
+    g_dashboard.Draw(g_theme,
+                     static_cast<int>(ImGui::GetIO().DisplaySize.x),
+                     static_cast<int>(ImGui::GetIO().DisplaySize.y));
+
+    ImGui::End();
+    ImGui::Render();
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+
     g_renderer.EndFrame();
 }
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (g_imguiInit && ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam)) {
+        return true;
+    }
     switch (msg) {
     case WM_DESTROY:
         PostQuitMessage(0);
@@ -135,8 +170,20 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
     if (!g_renderer.Initialize(hwnd, 1920, 1080)) return 1;
 
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1920.0f, 1080.0f);
+    ImGui_ImplWin32_Init(hwnd);
+    ImGui_ImplDX11_Init(g_renderer.Device(), g_renderer.Context());
+    g_imguiInit = true;
+
     auradesk::DesktopEmbedder embedder;
     g_attached = embedder.AttachToDesktopWorkerW(hwnd);
+
+    g_inputHook.Register(hwnd);
+    SetPropW(GetDesktopWindow(), L"AuraDeskHwnd", hwnd);
 
     MSG msg;
     bool running = true;
@@ -176,6 +223,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         }
     }
 
+    g_inputHook.Unregister();
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
     g_renderer.Shutdown();
     return 0;
 }
