@@ -63,7 +63,7 @@ inline LRESULT CALLBACK InputHook::MouseProc(int nCode, WPARAM wParam, LPARAM lP
         POINT pt = info->pt;
         if (!HitTestDesktop(pt)) {
             // Forward to app window via PostMessage
-            HWND app = GetPropW(GetDesktopWindow(), L"AuraDeskHwnd");
+            HWND app = reinterpret_cast<HWND>(GetPropW(GetDesktopWindow(), L"AuraDeskHwnd"));
             if (app) {
                 PostMessageW(app, WM_MOUSEMOVE, wParam, MAKELPARAM(pt.x, pt.y));
             }
@@ -74,7 +74,7 @@ inline LRESULT CALLBACK InputHook::MouseProc(int nCode, WPARAM wParam, LPARAM lP
 
 inline LRESULT CALLBACK InputHook::KeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode == HC_ACTION) {
-        HWND app = GetPropW(GetDesktopWindow(), L"AuraDeskHwnd");
+        HWND app = reinterpret_cast<HWND>(GetPropW(GetDesktopWindow(), L"AuraDeskHwnd"));
         if (app) {
             PostMessageW(app, wParam, wParam, lParam);
         }
