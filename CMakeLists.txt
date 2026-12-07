@@ -42,4 +42,4 @@ else()
     target_link_options(AuraDesk PRIVATE -mwindows -municode)
 endif()
 
-target_link_libraries(AuraDesk PRIVATE d3d11 dxgi user32 shell32 dwmapi winmm imgui nlohmann_json::nlohmann_json)
+target_link_libraries(AuraDesk PRIVATE d3d11 dxgi user32 shell32 dwmapi winmm imgui nlohmann_json::nlohmann_json winhttp)

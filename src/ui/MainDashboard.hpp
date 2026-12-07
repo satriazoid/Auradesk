@@ -5,6 +5,9 @@
 #include "widgets/ScheduleWidget.hpp"
 #include "widgets/PomodoroWidget.hpp"
 #include "widgets/KanbanWidget.hpp"
+#include "widgets/CalendarWidget.hpp"
+#include "widgets/HabitHeatmapWidget.hpp"
+#include "widgets/ProductivityGaugeWidget.hpp"
 #include <imgui.h>
 
 namespace auradesk {
@@ -28,6 +31,9 @@ private:
     ScheduleWidget m_schedule;
     PomodoroWidget m_pomodoro;
     KanbanWidget m_kanban;
+    CalendarWidget m_calendar;
+    HabitHeatmapWidget m_habits;
+    ProductivityGaugeWidget m_roadmap;
 };
 
 inline MainDashboard::MainDashboard() {}
@@ -75,9 +81,9 @@ inline void MainDashboard::DrawRow3(const Theme& theme, int x, int y, int w, int
 }
 
 inline void MainDashboard::DrawRow4(const Theme& theme, int x, int y, int w, int h) {
-    DrawCard(theme, x + 0, y, w * 4 / 12 - 4, h - 4, "Calendar");
-    DrawCard(theme, x + w * 4 / 12, y, w * 4 / 12 - 4, h - 4, "Roadmap");
-    DrawCard(theme, x + w * 8 / 12, y, w * 4 / 12 - 4, h - 4, "Habits");
+    m_calendar.Draw(theme, x + 0, y, w * 4 / 12 - 4, h - 4);
+    m_roadmap.Draw(theme, x + w * 4 / 12, y, w * 4 / 12 - 4, h - 4);
+    m_habits.Draw(theme, x + w * 8 / 12, y, w * 4 / 12 - 4, h - 4);
 }
 
 } // namespace auradesk

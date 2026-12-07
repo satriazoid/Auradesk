@@ -65,6 +65,7 @@ public:
     json& StickyNotes() { return m_data["sticky_notes"]; }
     json& QuickLaunch() { return m_data["quick_launch"]; }
     json& LearningLogs() { return m_data["learning_logs"]; }
+    json& Agendas() { return m_data["agendas"]; }
 
 private:
     StorageManager() = default;
@@ -98,6 +99,7 @@ private:
         if (!m_data.contains("sticky_notes")) m_data["sticky_notes"] = json::array();
         if (!m_data.contains("quick_launch")) m_data["quick_launch"] = json::array();
         if (!m_data.contains("learning_logs")) m_data["learning_logs"] = json::object();
+        if (!m_data.contains("agendas")) m_data["agendas"] = json::object();
 
         auto& s = m_data["settings"];
         if (!s.contains("theme")) s["theme"] = "light";
