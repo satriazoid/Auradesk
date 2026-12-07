@@ -1,5 +1,10 @@
 #pragma once
 #include "Theme.hpp"
+#include "widgets/ClockWidget.hpp"
+#include "widgets/TodoWidget.hpp"
+#include "widgets/ScheduleWidget.hpp"
+#include "widgets/PomodoroWidget.hpp"
+#include "widgets/KanbanWidget.hpp"
 #include <imgui.h>
 
 namespace auradesk {
@@ -17,14 +22,18 @@ private:
     void DrawRow3(const Theme& theme, int x, int y, int w, int h);
     void DrawRow4(const Theme& theme, int x, int y, int w, int h);
     void DrawCard(const Theme& theme, int x, int y, int w, int h, const char* title);
+
+    ClockWidget m_clock;
+    TodoWidget m_todo;
+    ScheduleWidget m_schedule;
+    PomodoroWidget m_pomodoro;
+    KanbanWidget m_kanban;
 };
 
 inline MainDashboard::MainDashboard() {}
 inline MainDashboard::~MainDashboard() {}
 
 inline void MainDashboard::Draw(const Theme& theme, int width, int height) {
-    // 12-column grid: each col = width / 12
-    const int colW = width / 12;
     const int rowH = height / 4;
 
     DrawRow1(theme, 0, 0, width, rowH);
@@ -48,30 +57,24 @@ inline void MainDashboard::DrawCard(const Theme& theme, int x, int y, int w, int
 }
 
 inline void MainDashboard::DrawRow1(const Theme& theme, int x, int y, int w, int h) {
-    // Col 1-4: Clock & Greeting
-    // Col 5-8: Weather
-    // Col 9-12: Workspace Switcher + Daily Briefing
-    DrawCard(theme, x + 0, y, w * 4 / 12 - 4, h - 4, "Clock");
+    m_clock.Draw(theme, x + 0, y, w * 4 / 12 - 4, h - 4);
     DrawCard(theme, x + w * 4 / 12, y, w * 4 / 12 - 4, h - 4, "Weather");
     DrawCard(theme, x + w * 8 / 12, y, w * 4 / 12 - 4, h - 4, "Workspace");
 }
 
 inline void MainDashboard::DrawRow2(const Theme& theme, int x, int y, int w, int h) {
-    // Today's Focus (4 cols), Schedule (4 cols), Sticky Notes (4 cols)
-    DrawCard(theme, x + 0, y, w * 4 / 12 - 4, h - 4, "Today's Focus");
-    DrawCard(theme, x + w * 4 / 12, y, w * 4 / 12 - 4, h - 4, "Schedule");
+    m_todo.Draw(theme, x + 0, y, w * 4 / 12 - 4, h - 4);
+    m_schedule.Draw(theme, x + w * 4 / 12, y, w * 4 / 12 - 4, h - 4);
     DrawCard(theme, x + w * 8 / 12, y, w * 4 / 12 - 4, h - 4, "Sticky Notes");
 }
 
 inline void MainDashboard::DrawRow3(const Theme& theme, int x, int y, int w, int h) {
-    // Pomodoro (3 cols), Kanban (6 cols), Quick Launch (3 cols)
-    DrawCard(theme, x + 0, y, w * 3 / 12 - 4, h - 4, "Pomodoro");
-    DrawCard(theme, x + w * 3 / 12, y, w * 6 / 12 - 4, h - 4, "Kanban");
+    m_pomodoro.Draw(theme, x + 0, y, w * 3 / 12 - 4, h - 4);
+    m_kanban.Draw(theme, x + w * 3 / 12, y, w * 6 / 12 - 4, h - 4);
     DrawCard(theme, x + w * 9 / 12, y, w * 3 / 12 - 4, h - 4, "Launch");
 }
 
 inline void MainDashboard::DrawRow4(const Theme& theme, int x, int y, int w, int h) {
-    // Calendar (4 cols), Roadmap (4 cols), Habits + Gauge (4 cols)
     DrawCard(theme, x + 0, y, w * 4 / 12 - 4, h - 4, "Calendar");
     DrawCard(theme, x + w * 4 / 12, y, w * 4 / 12 - 4, h - 4, "Roadmap");
     DrawCard(theme, x + w * 8 / 12, y, w * 4 / 12 - 4, h - 4, "Habits");

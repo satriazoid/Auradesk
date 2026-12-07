@@ -1,6 +1,7 @@
 #include "core/DesktopEmbedder.hpp"
 #include "core/DX11Renderer.hpp"
 #include "core/InputHook.hpp"
+#include "core/StorageManager.hpp"
 #include "ui/MainDashboard.hpp"
 #include "ui/Theme.hpp"
 
@@ -15,7 +16,7 @@
 namespace {
 constexpr wchar_t kClassName[] = L"AuraDeskWindow";
 constexpr wchar_t kWindowTitle[] = L"AuraDesk";
-constexpr DWORD kLoopTimeoutMs = 1000; // 1s for clock updates
+constexpr DWORD kLoopTimeoutMs = 1000;
 
 auradesk::DX11Renderer g_renderer;
 auradesk::InputHook g_inputHook;
@@ -92,7 +93,7 @@ static void MeasureCpu() {
 static void RenderFrame() {
     const auto now = Clock::now();
     if (std::chrono::duration_cast<std::chrono::milliseconds>(now - g_lastRender).count() < 16) {
-        return; // cap ~60 FPS interaction
+        return;
     }
     g_lastRender = now;
     g_renderer.BeginFrame();
@@ -140,13 +141,15 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
+[[maybe_unused]] static void UseWndProc() { (void)&WndProc; }
+
 static bool RegisterWindowClass() {
     WNDCLASSEXW wc{
         .cbSize = sizeof(wc),
         .style = CS_HREDRAW | CS_VREDRAW,
         .lpfnWndProc = WndProc,
         .hInstance = GetModuleHandleW(nullptr),
-        .hCursor = LoadCursorW(nullptr, IDC_ARROW),
+        .hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW)),
         .hbrBackground = nullptr,
         .lpszClassName = kClassName,
     };
@@ -158,6 +161,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     LARGE_INTEGER initCounter;
     QueryPerformanceCounter(&initCounter);
     g_lastCounter = initCounter;
+
+    auradesk::StorageManager::Instance().Load();
 
     if (!RegisterWindowClass()) return 1;
 
@@ -189,7 +194,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     bool running = true;
 
     while (running) {
-        // Fullscreen detection: pause rendering when another app is fullscreen
         const HWND foreground = GetForegroundWindow();
         const bool fullscreen = foreground && foreground != hwnd && IsFullscreenWindow(foreground);
 
@@ -199,7 +203,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             else g_rendering = true;
         }
 
-        // Pump messages, 1s timeout for clock ticks
         const DWORD waitResult = MsgWaitForMultipleObjectsEx(
             0, nullptr, kLoopTimeoutMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 
@@ -217,12 +220,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         if (!running) break;
 
         MeasureCpu();
+        auradesk::StorageManager::Instance().Tick();
 
         if (g_rendering && !g_fullscreenPaused) {
             RenderFrame();
         }
     }
 
+    auradesk::StorageManager::Instance().Save();
     g_inputHook.Unregister();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
